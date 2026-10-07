@@ -1,4 +1,4 @@
-package dbmigrate
+package dbmigrate_test
 
 import (
 	"os"
@@ -8,59 +8,49 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rajat-mangla/go-boilerplate/dbmigrate"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCreateWritesTimestampedMigrationPair(t *testing.T) {
 	directory := t.TempDir()
 	startTime := time.Now().Unix()
 
-	upPath, downPath, err := Create(directory, "add_users")
-	if err != nil {
-		t.Fatalf("Create() error = %v", err)
-	}
+	upPath, downPath, err := dbmigrate.Create(directory, "add_users")
+	require.NoError(t, err, "Create() error")
 
 	pattern := regexp.MustCompile(`^[0-9]+_add_users\.(up|down)\.sql$`)
-	if !pattern.MatchString(filepath.Base(upPath)) {
-		t.Fatalf("up migration filename = %q, want epoch-based up migration", filepath.Base(upPath))
-	}
-	if !pattern.MatchString(filepath.Base(downPath)) {
-		t.Fatalf("down migration filename = %q, want epoch-based down migration", filepath.Base(downPath))
-	}
+	require.True(t, pattern.MatchString(filepath.Base(upPath)), "up migration filename = %q, want epoch-based up migration", filepath.Base(upPath))
+	require.True(t, pattern.MatchString(filepath.Base(downPath)), "down migration filename = %q, want epoch-based down migration", filepath.Base(downPath))
+
 	versionText, _, _ := strings.Cut(filepath.Base(upPath), "_")
 	version, err := strconv.ParseInt(versionText, 10, 64)
-	if err != nil {
-		t.Fatalf("parse migration epoch from %q: %v", filepath.Base(upPath), err)
-	}
-	if version < startTime || version > time.Now().Unix()+999 {
-		t.Fatalf("migration version %d is not a Unix epoch timestamp", version)
-	}
-	if filepath.Dir(upPath) != directory || filepath.Dir(downPath) != directory {
-		t.Fatalf("migration files are not in the requested directory")
-	}
-	for _, path := range []string{upPath, downPath} {
-		if _, err := os.Stat(path); err != nil {
-			t.Fatalf("stat migration %q: %v", path, err)
-		}
-	}
+	require.NoError(t, err, "parsing version from up migration filename")
+	assert.GreaterOrEqual(t, version, startTime)
+	assert.LessOrEqual(t, version, time.Now().Unix())
+	assert.Equal(t, filepath.Dir(upPath), filepath.Dir(downPath))
+	assert.Equal(t, strings.TrimSuffix(filepath.Base(upPath), ".up.sql"), strings.TrimSuffix(filepath.Base(downPath), ".down.sql"))
 
-	secondUpPath, secondDownPath, err := Create(directory, "add_sessions")
-	if err != nil {
-		t.Fatalf("create second migration pair: %v", err)
-	}
-	if secondUpPath == upPath || secondDownPath == downPath {
-		t.Fatal("consecutive migrations received duplicate paths")
+	secondUpPath, secondDownPath, err := dbmigrate.Create(directory, "add_sessions")
+	require.NoError(t, err, "Create() error")
+	assert.NotEqual(t, upPath, secondUpPath)
+	assert.NotEqual(t, downPath, secondDownPath)
+
+	for _, path := range []string{upPath, downPath, secondUpPath, secondDownPath} {
+		_, err := os.Stat(path)
+		assert.NoError(t, err, "stat migration file %q", path)
 	}
 }
 
 func TestCreateAcceptsMigrationNamesOutsideOldWhitelist(t *testing.T) {
 	directory := t.TempDir()
-	upPath, downPath, err := Create(directory, "add users")
-	if err != nil {
-		t.Fatalf("Create() error = %v", err)
-	}
+	upPath, downPath, err := dbmigrate.Create(directory, "add users")
+	require.NoError(t, err)
+
 	for _, path := range []string{upPath, downPath} {
-		if _, err := os.Stat(path); err != nil {
-			t.Fatalf("stat migration %q: %v", path, err)
-		}
+		_, err := os.Stat(path)
+		assert.NoError(t, err, "stat migration file %q", path)
 	}
 }

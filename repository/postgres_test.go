@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/rajat-mangla/go-boilerplate/config"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestConnectionURLEscapesCredentials(t *testing.T) {
@@ -17,31 +19,18 @@ func TestConnectionURLEscapesCredentials(t *testing.T) {
 	}
 
 	connectionURL, err := ConnectionURL(cfg)
-	if err != nil {
-		t.Fatalf("ConnectionURL() error = %v", err)
-	}
+	require.NoError(t, err)
 	parsed, err := url.Parse(connectionURL)
-	if err != nil {
-		t.Fatalf("parse connection URL: %v", err)
-	}
+	require.NoError(t, err)
+	require.NotNil(t, parsed.User)
 
 	user := parsed.User.Username()
 	password, _ := parsed.User.Password()
-	if user != cfg.User {
-		t.Fatalf("connection URL user = %q, want %q", user, cfg.User)
-	}
-	if password != cfg.Password {
-		t.Fatalf("connection URL password = %q, want configured password", password)
-	}
-	if parsed.Host != "localhost:5432" {
-		t.Fatalf("connection URL host = %q, want localhost:5432", parsed.Host)
-	}
-	if parsed.Path != "/app" {
-		t.Fatalf("connection URL path = %q, want /app", parsed.Path)
-	}
-	if parsed.Query().Get("sslmode") != "disable" {
-		t.Fatalf("connection URL sslmode = %q, want disable", parsed.Query().Get("sslmode"))
-	}
+	assert.Equal(t, cfg.User, user)
+	assert.Equal(t, cfg.Password, password)
+	assert.Equal(t, "localhost:5432", parsed.Host)
+	assert.Equal(t, "/app", parsed.Path)
+	assert.Equal(t, "disable", parsed.Query().Get("sslmode"))
 }
 
 func TestConnectionURLRejectsInvalidPort(t *testing.T) {
@@ -51,7 +40,5 @@ func TestConnectionURLRejectsInvalidPort(t *testing.T) {
 		User: "postgres",
 		Name: "app",
 	})
-	if err == nil {
-		t.Fatal("ConnectionURL() error = nil, want invalid port error")
-	}
+	assert.Error(t, err)
 }
